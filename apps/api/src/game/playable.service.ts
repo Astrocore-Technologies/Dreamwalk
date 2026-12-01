@@ -4,14 +4,19 @@ import { bindUnresolvedScenePresence } from './unresolved-scene-presence';
 import { schematicStorySource, playableMapBindings } from './story-map-mode';
 import { AuthoringTextEngine } from '../live-test/authoring-text';
 import { prepareStoryMapImages } from './story-map-images';
-import { compileStoryPlan, type StoryPlanSource } from './story-plan';
+import {
+  compileStoryPlan,
+  removeNullFields,
+  storyPlanSchema,
+  type StoryPlanSource,
+} from './story-plan';
 import { ownedCharacterPackage } from '../visual-authoring/character-package';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Request } from 'express';
 import type { PoolClient } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { clip, withOpeningScene } from './story-opening';
+import { clip, withOpeningNarration, withOpeningScene } from './story-opening';
 import {
   authoredGameDraftSchema,
   fixedMapExtentsAllowed,
@@ -672,7 +677,10 @@ export class PlayableService {
       sourcePackage.sourceArtBindings ?? [],
       checked.playable.maps,
     );
-    checked.playable.narrativePremise = sourcePackage.narrativePremise;
+    checked.playable.narrativePremise = withOpeningNarration(
+      sourcePackage.narrativePremise,
+      storyPlanSchema.safeParse(removeNullFields(proposal)).data?.opening,
+    );
     for (const npc of sourcePackage.npcDefinitions ?? []) {
       const entity = checked.playable.entities[npc.id];
       if (entity?.kind === 'npc' && entity.publicProfile) {

@@ -427,3 +427,8 @@
 :global(.game-shell) .entry[hidden] {
   display: none;
 }
+
+/* The story's opening message: the first thing a player reads, before any turn. */
+.opening p {
+  white-space: pre-wrap;
+}
