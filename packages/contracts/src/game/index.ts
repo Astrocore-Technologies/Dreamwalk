@@ -495,6 +495,8 @@ export interface GameProjection {
   spatialRecoveryRequired?: boolean;
   turn?: TurnProjection;
   narrative?: { revision: number; turns: NarrativePublicTurn[] };
+  /** The story's opening message shown before the first turn: the author's or the narrator's. */
+  opening?: string;
   objectives?: ObjectiveProjection[];
   artBindings?: FrozenArtBinding[];
   assetManifest?: typeof bundledGameAssetManifest;
@@ -789,6 +791,7 @@ export const gameProjectionSchema = z
       })
       .strict()
       .optional(),
+    opening: z.string().max(20000).optional(),
     objectives: z.array(objectiveProjectionSchema).max(8).optional(),
     assetManifest: gameAssetManifestSchema.optional(),
     artBindings: frozenArtBindingsSchema.optional(),

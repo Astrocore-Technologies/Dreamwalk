@@ -39,3 +39,11 @@ export function openingArtMissing(source: {
     !source.omittedMapImages?.length
   );
 }
+
+/** The narrator's prepared opening is kept only when the author wrote no opening of their own. */
+export function withOpeningNarration<
+  T extends { openingScene?: string; openingNarration?: string },
+>(premise: T | undefined, opening: string | undefined): T | undefined {
+  if (!premise || !opening?.trim() || premise.openingScene?.trim()) return premise;
+  return { ...premise, openingNarration: opening.trim().slice(0, 3000) };
+}

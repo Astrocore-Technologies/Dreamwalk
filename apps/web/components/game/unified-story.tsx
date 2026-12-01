@@ -534,7 +534,20 @@ export function UnifiedStory({
               tabIndex={inspection ? -1 : 0}
             >
               <div ref={feedContent}>
-                {!feed?.entries.length && <p className={styles.status}>{h('empty')}</p>}
+                {projection.opening && (
+                  <article
+                    className={`${styles.entry} ${styles.opening}`}
+                    data-testid="story-opening"
+                  >
+                    <header>
+                      <strong>{h('narrator')}</strong>
+                    </header>
+                    <p>{projection.opening}</p>
+                  </article>
+                )}
+                {!feed?.entries.length && !projection.opening && (
+                  <p className={styles.status}>{h('empty')}</p>
+                )}
                 {(feed?.entries ?? []).map((entry) => {
                   const index = shownEntries.indexOf(entry);
                   return (

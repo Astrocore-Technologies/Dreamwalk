@@ -13,6 +13,8 @@ export const narrativePremiseSchema = z
     rules: z.string().trim().max(40000).optional(),
     boundaries: z.array(z.string().trim().max(120)).max(20).optional(),
     openingScene: z.string().trim().max(20000).optional(),
+    /** The narrator's first message, written at preparation when the author left none. */
+    openingNarration: z.string().trim().max(3000).optional(),
     title: copy(120),
     summary: z.string().trim().max(4000),
     world: z.string().trim().max(40000).optional(),

@@ -999,6 +999,11 @@ export function requestEncounterEnd(state: GameState, id: string): GameResult {
   return result(s, [{ kind: 'encounter.end_requested', actorId: id, mapId: e.mapId }]);
 }
 
+/** Public opening: the author's first message, else the narrator's prepared opening. */
+function openingText(s: GameState) {
+  const premise = s.narrativePremise;
+  return (premise?.openingScene?.trim() || premise?.openingNarration?.trim() || '').slice(0, 20000);
+}
 export function projectState(s: GameState, id: string): GameProjection {
   const actor = s.entities[id];
   if (!actor) throw new Error('FORBIDDEN');
@@ -1056,6 +1061,7 @@ export function projectState(s: GameState, id: string): GameProjection {
       : {}),
     ...(s.assetManifest ? { assetManifest: { ...s.assetManifest } } : {}),
     ...(s.artBindings ? { artBindings: projectVisibleArtBindings(s, id) } : {}),
+    ...(openingText(s) ? { opening: openingText(s) } : {}),
     ...(s.objectives?.length ? { objectives: projectObjectives(s) } : {}),
     rulesetVersion: s.rulesetVersion,
     tick: s.tick,
