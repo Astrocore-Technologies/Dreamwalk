@@ -369,6 +369,11 @@ const messages: Record<string, Record<Locale, string>> = {
     en: 'This email is already registered. Sign in with your password or recover access.',
     uk: 'Цей email уже зареєстровано. Увійди з паролем або віднови доступ.',
   },
+  'Этот email уже привязан к другому входу. Напиши нам, и мы поможем вернуть доступ.': {
+    ru: 'Этот email уже привязан к другому входу. Напиши нам, и мы поможем вернуть доступ.',
+    en: 'This email is already tied to another sign-in. Contact us and we will help you regain access.',
+    uk: 'Цей email уже привʼязано до іншого входу. Напиши нам, і ми допоможемо повернути доступ.',
+  },
   'Вход через Google не завершён. Попробуй снова.': {
     ru: 'Вход через Google не завершён. Попробуй снова.',
     en: 'Google sign-in was not completed. Try again.',

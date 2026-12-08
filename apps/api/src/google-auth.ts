@@ -8,6 +8,7 @@ import { config } from './config';
 import { Db } from './db';
 import { mailEnabled } from './mail';
 import { grantRegistrationDreams } from './generation/starter-dreams';
+import { grantRegistrationSparks } from './generation/starter-sparks';
 
 const keys = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
 export function googleEmailIsAuthoritative(claims: JWTPayload) {
@@ -50,6 +51,7 @@ export async function verifyGoogleIdToken(
 export async function provisionGoogleUser(
   db: Db,
   payload: JWTPayload & { sub: string; email: string },
+  passwordSignInEnabled = () => config.passwordAuth,
 ) {
   const email = payload.email.toLowerCase();
   const verified = googleEmailIsAuthoritative(payload);
@@ -65,9 +67,41 @@ export async function provisionGoogleUser(
       )
     ).rows[0];
     if (existing) return existing;
-    // Never link or overwrite an existing password user by matching email.
-    if ((await c.query('SELECT id FROM users WHERE email=$1', [email])).rowCount)
-      throw new Error('ACCOUNT_LINK_REQUIRED');
+    const sameEmail = (
+      await c.query(
+        'SELECT id,deleted_at,email_verified,starter_sparks_eligible,starter_dreams_eligible FROM users WHERE email=$1 FOR UPDATE',
+        [email],
+      )
+    ).rows[0];
+    if (sameEmail) {
+      // While passwords sign in, never link by email: a pre-registered password would keep access.
+      // Google-only: no password can sign in, so an email Google vouches for owns the account.
+      const linkable =
+        !passwordSignInEnabled() &&
+        verified &&
+        !sameEmail.deleted_at &&
+        !(
+          await c.query("SELECT 1 FROM auth_identities WHERE provider='google' AND user_id=$1", [
+            sameEmail.id,
+          ])
+        ).rowCount;
+      if (!linkable) throw new Error('ACCOUNT_LINK_REQUIRED');
+      await c.query(
+        "INSERT INTO auth_identities(provider,subject,user_id) VALUES('google',$1,$2)",
+        [payload.sub, sameEmail.id],
+      );
+      if (!sameEmail.email_verified) {
+        await c.query('UPDATE users SET email_verified=true WHERE id=$1', [sameEmail.id]);
+        if (sameEmail.starter_dreams_eligible) await grantRegistrationDreams(c, sameEmail.id);
+        else if (sameEmail.starter_sparks_eligible) {
+          await grantRegistrationSparks(c, sameEmail.id);
+          await c.query('UPDATE users SET starter_sparks_eligible=false WHERE id=$1', [
+            sameEmail.id,
+          ]);
+        }
+      }
+      return (await c.query('SELECT * FROM users WHERE id=$1', [sameEmail.id])).rows[0];
+    }
     if (!verified && !mailEnabled) throw new Error('EMAIL_DELIVERY_UNAVAILABLE');
     const created = (
       await c.query(
@@ -115,6 +149,7 @@ export class GoogleAuthController {
   providers() {
     return {
       google: enabled(),
+      password: config.passwordAuth,
       emailVerificationRequired: config.AUTH_EMAIL_VERIFICATION_REQUIRED,
     };
   }

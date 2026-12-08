@@ -76,7 +76,10 @@ function AuthForm({
   const localPreview = useResource<{ localAdminAlias: boolean }>(
     !signup && !reset ? '/auth/local-preview' : null,
   );
-  const providers = useResource<{ google: boolean }>('/auth/providers');
+  const providers = useResource<{ google: boolean; password?: boolean }>('/auth/providers');
+  // The password form shows unless the server says sign-in is Google only.
+  const passwordForm = providers.data?.password !== false;
+  const [googleErrorSeen, setGoogleErrorSeen] = useState(false);
   const googleError = useSearchParams().get('googleError');
   const localAlias = !signup && !reset && localPreview.data?.localAdminAlias === true;
   const localText = localAuthMessages[locale];
@@ -171,108 +174,123 @@ function AuthForm({
               ? tr('Один аккаунт — бесконечно много историй.')
               : tr('Твои миры и герои ждут тебя.')}
         </p>
-        {googleError && (
+        {googleError && !googleErrorSeen && (
           <ErrorBox
             message={
               googleError === 'existing_account'
-                ? tr('Этот email уже зарегистрирован. Войди по паролю или восстанови доступ.')
+                ? passwordForm
+                  ? tr('Этот email уже зарегистрирован. Войди по паролю или восстанови доступ.')
+                  : tr(
+                      'Этот email уже привязан к другому входу. Напиши нам, и мы поможем вернуть доступ.',
+                    )
                 : tr('Вход через Google не завершён. Попробуй снова.')
             }
           />
         )}
-        {!reset && providers.data?.google && (
+        {(!reset || !passwordForm) && providers.data?.google && (
           <a className="button secondary" href="/api/v1/auth/google/start">
             {tr('Войти через Google')}
           </a>
         )}
-        <form method="post" className="stack" onSubmit={submit}>
-          {signup && (
-            <>
-              <Field
-                label={tr('Логин')}
-                hint={tr('3–30 символов: латинские буквы, цифры и подчёркивание')}
-              >
-                <Input
-                  aria-label={tr('Логин')}
-                  name="handle"
-                  autoComplete="username"
-                  required
-                  pattern="[a-zA-Z0-9_]{3,30}"
-                  placeholder="wanderer"
-                />
-              </Field>
-            </>
-          )}
-          <div className="field auth-field">
-            <label className="auth-field-label" htmlFor="auth-email">
-              {localAlias ? localText.identifier : tr('Электронная почта')}
-            </label>
-            <div className="auth-input-wrap">
-              <Mail aria-hidden="true" size={28} />
-              <Input
-                id="auth-email"
-                name="email"
-                type={localAlias ? 'text' : 'email'}
-                autoComplete={localAlias ? 'username' : 'email'}
-                required
-                maxLength={254}
-                placeholder={localAlias ? localText.identifier : tr('Электронная почта')}
-                aria-describedby={localAlias ? 'auth-local-hint' : undefined}
-              />
-            </div>
-            {localAlias && <small id="auth-local-hint">{localText.hint}</small>}
-          </div>
-          {!reset && (
-            <div className="field auth-field">
-              <label className="auth-field-label" htmlFor="auth-password">
-                {tr('Пароль')}
-              </label>
-              <div className="auth-input-wrap auth-password-wrap">
-                <LockKeyhole aria-hidden="true" size={28} />
-                <Input
-                  id="auth-password"
-                  name="password"
-                  type={passwordVisible ? 'text' : 'password'}
-                  autoComplete={signup ? 'new-password' : 'current-password'}
-                  required
-                  minLength={signup ? 10 : 1}
-                  maxLength={128}
-                  placeholder={tr('Пароль')}
-                  aria-describedby={signup ? 'auth-password-hint' : undefined}
-                />
-                <button
-                  type="button"
-                  className="auth-password-toggle"
-                  aria-label={passwordVisible ? tr('Скрыть пароль') : tr('Показать пароль')}
-                  aria-pressed={passwordVisible}
-                  aria-controls="auth-password"
-                  onClick={() => setPasswordVisible((visible) => !visible)}
+        {passwordForm && (
+          <form
+            method="post"
+            className="stack"
+            onSubmit={submit}
+            onInput={() => setGoogleErrorSeen(true)}
+          >
+            {signup && (
+              <>
+                <Field
+                  label={tr('Логин')}
+                  hint={tr('3–30 символов: латинские буквы, цифры и подчёркивание')}
                 >
-                  {passwordVisible ? (
-                    <EyeOff size={26} aria-hidden="true" />
-                  ) : (
-                    <Eye size={26} aria-hidden="true" />
-                  )}
-                </button>
+                  <Input
+                    aria-label={tr('Логин')}
+                    name="handle"
+                    autoComplete="username"
+                    required
+                    pattern="[a-zA-Z0-9_]{3,30}"
+                    placeholder="wanderer"
+                  />
+                </Field>
+              </>
+            )}
+            <div className="field auth-field">
+              <label className="auth-field-label" htmlFor="auth-email">
+                {localAlias ? localText.identifier : tr('Электронная почта')}
+              </label>
+              <div className="auth-input-wrap">
+                <Mail aria-hidden="true" size={28} />
+                <Input
+                  id="auth-email"
+                  name="email"
+                  type={localAlias ? 'text' : 'email'}
+                  autoComplete={localAlias ? 'username' : 'email'}
+                  required
+                  maxLength={254}
+                  placeholder={localAlias ? localText.identifier : tr('Электронная почта')}
+                  aria-describedby={localAlias ? 'auth-local-hint' : undefined}
+                />
               </div>
-              {signup && (
-                <small id="auth-password-hint">
-                  {tr('Не менее 10 символов. Не используй пароль от других сервисов.')}
-                </small>
-              )}
+              {localAlias && <small id="auth-local-hint">{localText.hint}</small>}
             </div>
-          )}
-          <ErrorBox message={error} />
-          {result && (
-            <div className="notice" role="status">
-              {tr(result)}
-            </div>
-          )}
-          <Button busy={busy}>
-            {reset ? tr('Проверить восстановление') : signup ? tr('Создать аккаунт') : tr('Войти')}
-          </Button>
-        </form>
-        {!reset && !signup && (
+            {!reset && (
+              <div className="field auth-field">
+                <label className="auth-field-label" htmlFor="auth-password">
+                  {tr('Пароль')}
+                </label>
+                <div className="auth-input-wrap auth-password-wrap">
+                  <LockKeyhole aria-hidden="true" size={28} />
+                  <Input
+                    id="auth-password"
+                    name="password"
+                    type={passwordVisible ? 'text' : 'password'}
+                    autoComplete={signup ? 'new-password' : 'current-password'}
+                    required
+                    minLength={signup ? 10 : 1}
+                    maxLength={128}
+                    placeholder={tr('Пароль')}
+                    aria-describedby={signup ? 'auth-password-hint' : undefined}
+                  />
+                  <button
+                    type="button"
+                    className="auth-password-toggle"
+                    aria-label={passwordVisible ? tr('Скрыть пароль') : tr('Показать пароль')}
+                    aria-pressed={passwordVisible}
+                    aria-controls="auth-password"
+                    onClick={() => setPasswordVisible((visible) => !visible)}
+                  >
+                    {passwordVisible ? (
+                      <EyeOff size={26} aria-hidden="true" />
+                    ) : (
+                      <Eye size={26} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {signup && (
+                  <small id="auth-password-hint">
+                    {tr('Не менее 10 символов. Не используй пароль от других сервисов.')}
+                  </small>
+                )}
+              </div>
+            )}
+            <ErrorBox message={error} />
+            {result && (
+              <div className="notice" role="status">
+                {tr(result)}
+              </div>
+            )}
+            <Button busy={busy}>
+              {reset
+                ? tr('Проверить восстановление')
+                : signup
+                  ? tr('Создать аккаунт')
+                  : tr('Войти')}
+            </Button>
+          </form>
+        )}
+        {passwordForm && !reset && !signup && (
           <Link className="auth-sub-link" href={withStoryReturn('/auth/reset-password', returnTo)}>
             {tr('Не помню пароль')}
           </Link>
@@ -819,6 +837,8 @@ function SettingsForm({ privacy }: { privacy: boolean }) {
   );
 }
 function SecurityForm() {
+  const passwordSignIn =
+    useResource<{ password?: boolean }>('/auth/providers').data?.password !== false;
   const date = useDate();
   const { t: tr } = useT();
   const { toast, refresh } = useClient();
@@ -836,39 +856,41 @@ function SecurityForm() {
   return (
     <div className="account-layout account-security-layout">
       <EmailVerification />
-      <Panel className="account-password-panel">
-        <h2>
-          <Fingerprint size={22} />
-          {tr('Сменить пароль')}
-        </h2>
-        <form
-          method="post"
-          className="stack"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            setBusy(true);
-            try {
-              await api('/account/password', {
-                method: 'POST',
-                body: JSON.stringify(Object.fromEntries(new FormData(form))),
-              });
-              toast(tr('Пароль изменён. Другие сессии завершены.'));
-              form.reset();
-              sessions.reload();
-            } catch (e) {
-              setError(errorMessage(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <AccountPasswordField name="currentPassword" />
-          <AccountPasswordField name="newPassword" />
-          <ErrorBox message={error} />
-          <Button busy={busy}>{tr('Изменить пароль')}</Button>
-        </form>
-      </Panel>
+      {passwordSignIn && (
+        <Panel className="account-password-panel">
+          <h2>
+            <Fingerprint size={22} />
+            {tr('Сменить пароль')}
+          </h2>
+          <form
+            method="post"
+            className="stack"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              setBusy(true);
+              try {
+                await api('/account/password', {
+                  method: 'POST',
+                  body: JSON.stringify(Object.fromEntries(new FormData(form))),
+                });
+                toast(tr('Пароль изменён. Другие сессии завершены.'));
+                form.reset();
+                sessions.reload();
+              } catch (e) {
+                setError(errorMessage(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <AccountPasswordField name="currentPassword" />
+            <AccountPasswordField name="newPassword" />
+            <ErrorBox message={error} />
+            <Button busy={busy}>{tr('Изменить пароль')}</Button>
+          </form>
+        </Panel>
+      )}
       <Panel className="account-session-panel">
         <h2>
           <ShieldCheck size={22} />
