@@ -581,6 +581,9 @@ function SettingsForm({ privacy }: { privacy: boolean }) {
     [deleting, setDeleting] = useState(false),
     [confirmation, setConfirmation] = useState(''),
     [password, setPassword] = useState('');
+  // Google-only accounts have no password; the signed-in session plus DELETE confirms removal.
+  const passwordConfirms =
+    useResource<{ password?: boolean }>('/auth/providers').data?.password !== false;
   const router = useRouter();
   useEffect(() => {
     if (user)
@@ -794,7 +797,9 @@ function SettingsForm({ privacy }: { privacy: boolean }) {
               try {
                 await api('/account', {
                   method: 'DELETE',
-                  body: JSON.stringify({ password, confirmation }),
+                  body: JSON.stringify(
+                    passwordConfirms ? { password, confirmation } : { confirmation },
+                  ),
                 });
                 setUser(null);
                 router.push('/');
@@ -806,14 +811,16 @@ function SettingsForm({ privacy }: { privacy: boolean }) {
               }
             }}
           >
-            <Field label={tr('Текущий пароль')}>
-              <Input
-                required
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </Field>
+            {passwordConfirms && (
+              <Field label={tr('Текущий пароль')}>
+                <Input
+                  required
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </Field>
+            )}
             <Field label={tr('Введи DELETE для подтверждения')}>
               <Input
                 required

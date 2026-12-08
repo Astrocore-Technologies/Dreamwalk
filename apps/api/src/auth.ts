@@ -470,12 +470,19 @@ export class AccountController {
   ) {
     const u = await this.auth.require(req),
       b = z
-        .object({ password: z.string().max(128), confirmation: z.enum(['DELETE', 'УДАЛИТЬ']) })
+        .object({
+          password: z.string().max(128).optional(),
+          confirmation: z.enum(['DELETE', 'УДАЛИТЬ']),
+        })
         .strict()
         .parse(body);
-    const row = (await this.db.query('SELECT password_hash FROM users WHERE id=$1', [u.id]))[0];
-    if (!(await verifyPassword(b.password, row.password_hash as string)))
-      fail(403, 'FORBIDDEN', 'Неверный пароль.');
+    // While passwords sign in, deletion re-checks the password. Google-only accounts have none,
+    // so the authenticated session and the typed confirmation are the proof.
+    if (config.passwordAuth) {
+      const row = (await this.db.query('SELECT password_hash FROM users WHERE id=$1', [u.id]))[0];
+      if (!(await verifyPassword(b.password ?? '', row.password_hash as string)))
+        fail(403, 'FORBIDDEN', 'Неверный пароль.');
+    }
     await this.db.tx(async (c) => {
       await c.query(
         "UPDATE users SET email=$2,handle=$3,name='Deleted account',bio='',password_hash='',avatar_asset_id=NULL,settings='{}',deleted_at=now() WHERE id=$1",
