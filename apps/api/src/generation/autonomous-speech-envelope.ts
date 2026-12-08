@@ -70,7 +70,6 @@ export function autonomousSpeechEnvelope(
   >,
 ): AutonomousSpeechEnvelope {
   const window = snapshot.contextWindow;
-  const now = Date.now();
   if (
     !window ||
     snapshot.costBasis !== 'operator_estimate' ||
