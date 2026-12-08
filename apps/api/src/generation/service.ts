@@ -2589,10 +2589,7 @@ export class GenerationAuthority implements OnModuleInit, OnModuleDestroy {
         sessionId: row?.id ?? null,
         state: stopCode ? ('stopped' as const) : ('active' as const),
         expiresAt: null,
-        pricingValidUntil:
-          cfg.text.pricing.validUntil < cfg.image.pricing.validUntil
-            ? cfg.text.pricing.validUntil
-            : cfg.image.pricing.validUntil,
+        pricingValidUntil: null,
         stopCode,
         capMicros: cap,
         textCapMicros: cfg.textCapMicros,
@@ -2785,9 +2782,7 @@ export class GenerationAuthority implements OnModuleInit, OnModuleDestroy {
       authorizationId: row?.id ?? null,
       sessionId: row?.id ?? null,
       expiresAt: null,
-      pricingValidUntil: new Date(
-        Math.min(Date.parse(cfg.text.pricing.validUntil), Date.parse(cfg.image.pricing.validUntil)),
-      ).toISOString(),
+      pricingValidUntil: null,
       state: stopCode ? 'stopped' : (row?.state ?? 'unclaimed'),
       stopCode,
       capMicros: effectiveCap,

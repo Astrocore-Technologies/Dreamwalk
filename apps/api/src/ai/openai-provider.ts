@@ -56,6 +56,7 @@ import {
   type ProviderOutputEnvelopeDiagnostic,
   type PreparedTextRequest,
 } from './types';
+import { pricingInForce } from '../generation/config';
 
 export interface OpenAiNpcConfig {
   enabled: boolean;
@@ -1319,13 +1320,7 @@ export class OpenAiNpcProvider implements NpcProvider {
   async generate(request: ProviderRequest): Promise<ProviderResult> {
     if (!this.config.enabled || !this.config.apiKey)
       throw new ProviderFailure('PROVIDER_DISABLED', false);
-    if (
-      this.config.pricing &&
-      !(
-        Date.parse(this.config.pricing.reviewedAt) <= Date.now() &&
-        Date.parse(this.config.pricing.validUntil) > Date.now()
-      )
-    )
+    if (this.config.pricing && !pricingInForce(this.config.pricing))
       throw new ProviderFailure('GENERATION_PRICING_EXPIRED', false);
     const { mockProposal, ...context } = request.context;
     const body = this.body(request.purpose, context);

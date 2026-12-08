@@ -542,7 +542,8 @@ await test(
             ...candidate,
             text: {
               ...candidate.text,
-              pricing: { ...candidate.text.pricing, validUntil: '2020-01-01T00:00:00Z' },
+              // A past validUntil no longer blocks; a review dated in the future still does.
+              pricing: { ...candidate.text.pricing, reviewedAt: '2999-01-01T00:00:00Z' },
             },
           });
           await assert.rejects(

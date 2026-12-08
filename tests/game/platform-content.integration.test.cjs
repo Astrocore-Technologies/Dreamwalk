@@ -1254,7 +1254,7 @@ test(
             ...config,
             text: {
               ...config.text,
-              pricing: { ...config.text.pricing, validUntil: '2000-01-01T00:00:00.000Z' },
+              pricing: { ...config.text.pricing, reviewedAt: '2999-01-01T00:00:00.000Z' },
             },
           };
           const stalePrice = new PlatformContentTranslations(
