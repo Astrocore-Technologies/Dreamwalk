@@ -68,7 +68,8 @@ test('owner text profile pins explicit model, current pricing and conservative u
   const stale = new BoundedAuthoringTextProvider(definition, 'synthetic-owner-key', transport, {
     ...profile,
     pricing: {
-      reviewedAt: new Date(now - 2000).toISOString(),
+      // Dates no longer expire prices; a review dated in the future is not in force.
+      reviewedAt: new Date(now + 60000).toISOString(),
       validUntil: new Date(now - 1).toISOString(),
     },
   });
