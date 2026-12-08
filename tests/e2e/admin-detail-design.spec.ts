@@ -135,11 +135,29 @@ for (const locale of ['ru', 'en', 'uk'] as const) {
       await expect(page.locator('tbody tr')).toHaveCount(2);
       await expect(page.locator('tbody tr').first().getByRole('button')).toBeDisabled();
       await expect(page.locator('tbody tr').last().locator('img')).toHaveCount(0);
-      await page.locator('tbody tr').last().getByRole('button').click();
+      // Your own row has no delete action; other rows have role change, then delete.
+      await expect(page.locator('tbody tr').first().getByRole('button')).toHaveCount(1);
+      const roleButton = page.locator('tbody tr').last().getByRole('button').first();
+      const deleteButton = page.locator('tbody tr').last().getByRole('button').last();
+      await roleButton.click();
       await expect(page.getByRole('dialog')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.locator('tbody tr').last().getByRole('button')).toBeFocused();
+      await expect(roleButton).toBeFocused();
+      await deleteButton.click();
+      const removal = page.getByRole('dialog');
+      await expect(removal).toBeVisible();
+      const confirm = removal.getByRole('button').last();
+      await expect(confirm).toBeDisabled();
+      await removal.getByRole('textbox').fill('nope');
+      await expect(confirm).toBeDisabled();
+      await removal
+        .getByRole('textbox')
+        .fill({ ru: 'УДАЛИТЬ', en: 'DELETE', uk: 'ВИДАЛИТИ' }[locale]);
+      await expect(confirm).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(deleteButton).toBeFocused();
       await page.locator('section form input').fill('nobody-matches');
       await page.locator('section form input').press('Enter');
       await expect(page.locator('tbody tr')).toHaveCount(0);

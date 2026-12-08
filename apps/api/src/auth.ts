@@ -15,6 +15,7 @@ import {
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import {
   registerSchema,
@@ -137,6 +138,33 @@ export class Auth {
     ]);
     return rows[0]?.id as string | undefined;
   }
+}
+/**
+ * Deletes an account the way self-deletion always has: identity anonymized, sessions, tokens,
+ * Google link and private drafts removed, authored adventures archived, a deletion request
+ * queued for the remaining data. The caller holds the transaction.
+ */
+export async function anonymizeAccount(c: PoolClient, u: { id: string; email: string }) {
+  await c.query(
+    "UPDATE users SET email=$2,handle=$3,name='Deleted account',bio='',password_hash='',avatar_asset_id=NULL,settings='{}',deleted_at=now() WHERE id=$1",
+    [u.id, `${u.id}@deleted.invalid`, `deleted_${u.id.replace(/-/g, '')}`],
+  );
+  await c.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
+  await c.query('DELETE FROM auth_identities WHERE user_id=$1', [u.id]);
+  await c.query('DELETE FROM auth_email_tokens WHERE user_id=$1', [u.id]);
+  await c.query('DELETE FROM auth_email_cooldowns WHERE address_hash=$1', [tokenHash(u.email)]);
+  await c.query('DELETE FROM favorites WHERE user_id=$1', [u.id]);
+  await c.query('DELETE FROM notifications WHERE user_id=$1', [u.id]);
+  await c.query('DELETE FROM heroes WHERE owner_id=$1', [u.id]);
+  await c.query('DELETE FROM npcs WHERE owner_id=$1', [u.id]);
+  await c.query(
+    "UPDATE adventures SET status='archived',published_snapshot=NULL,title='Deleted content',synopsis='',data='{}' WHERE owner_id=$1",
+    [u.id],
+  );
+  await c.query(
+    "INSERT INTO data_requests(user_id,kind,status) VALUES($1,'deletion','requested')",
+    [u.id],
+  );
 }
 /** Password sign-in, reset and change exist only while AUTH_PASSWORD_ENABLED allows them. */
 function passwordSignIn() {
@@ -483,27 +511,7 @@ export class AccountController {
       if (!(await verifyPassword(b.password ?? '', row.password_hash as string)))
         fail(403, 'FORBIDDEN', 'Неверный пароль.');
     }
-    await this.db.tx(async (c) => {
-      await c.query(
-        "UPDATE users SET email=$2,handle=$3,name='Deleted account',bio='',password_hash='',avatar_asset_id=NULL,settings='{}',deleted_at=now() WHERE id=$1",
-        [u.id, `${u.id}@deleted.invalid`, `deleted_${u.id.replace(/-/g, '')}`],
-      );
-      await c.query('DELETE FROM sessions WHERE user_id=$1', [u.id]);
-      await c.query('DELETE FROM auth_email_tokens WHERE user_id=$1', [u.id]);
-      await c.query('DELETE FROM auth_email_cooldowns WHERE address_hash=$1', [tokenHash(u.email)]);
-      await c.query('DELETE FROM favorites WHERE user_id=$1', [u.id]);
-      await c.query('DELETE FROM notifications WHERE user_id=$1', [u.id]);
-      await c.query('DELETE FROM heroes WHERE owner_id=$1', [u.id]);
-      await c.query('DELETE FROM npcs WHERE owner_id=$1', [u.id]);
-      await c.query(
-        "UPDATE adventures SET status='archived',published_snapshot=NULL,title='Deleted content',synopsis='',data='{}' WHERE owner_id=$1",
-        [u.id],
-      );
-      await c.query(
-        "INSERT INTO data_requests(user_id,kind,status) VALUES($1,'deletion','requested')",
-        [u.id],
-      );
-    });
+    await this.db.tx((c) => anonymizeAccount(c, u));
     res.clearCookie('dreamwalk_session', { path: '/' });
     return { ok: true };
   }
