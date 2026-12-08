@@ -17,6 +17,7 @@ import {
   Clock3,
   Crown,
   UserRound,
+  Trash2,
   BookOpen,
   Check,
   ClipboardList,
@@ -303,13 +304,39 @@ function AdminUsers() {
     [search, setSearch] = useState(''),
     users = useResource<User[]>(`/admin/users?q=${encodeURIComponent(search)}`),
     [target, setTarget] = useState<User | null>(null),
+    [removal, setRemoval] = useState<User | null>(null),
+    [confirmation, setConfirmation] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const launcher = useAdminDialogFocus(!!target);
+  const launcher = useAdminDialogFocus(!!target || !!removal);
   const pending = useRef(false);
   const close = () => {
-    if (!pending.current) setTarget(null);
+    if (!pending.current) {
+      setTarget(null);
+      setRemoval(null);
+    }
   };
+  const confirmWord = t('УДАЛИТЬ');
+  async function deleteUser() {
+    if (!removal || pending.current || confirmation.trim() !== confirmWord) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/admin/users/${removal.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirmation: 'DELETE' }),
+      });
+      toast(t('Пользователь удалён'));
+      setRemoval(null);
+      users.reload();
+    } catch (e) {
+      setError(t(errorMessage(e)));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
   async function changeRole() {
     if (!target || pending.current) return;
     pending.current = true;
@@ -410,6 +437,22 @@ function AdminUsers() {
                       <ArrowRightLeft size={20} aria-hidden="true" />
                       {u.id === user?.id ? t('Это вы') : t('Изменить роль')}
                     </Button>
+                    {u.id !== user?.id && (
+                      <Button
+                        variant="ghost"
+                        className={detailStyles.roleAction}
+                        data-testid={`admin-delete-user-${u.handle}`}
+                        onClick={(event) => {
+                          launcher.current = event.currentTarget;
+                          setError('');
+                          setConfirmation('');
+                          setRemoval(u);
+                        }}
+                      >
+                        <Trash2 size={20} aria-hidden="true" />
+                        {t('Удалить')}
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -441,6 +484,40 @@ function AdminUsers() {
             </Button>
             <Button busy={busy} onClick={() => void changeRole()}>
               {t('Подтвердить')}
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {removal && (
+        <Modal title={t('Удалить пользователя?')} onClose={close}>
+          <p>
+            <strong>{removal.name}</strong> (@{removal.handle}, {removal.email})
+          </p>
+          <div className="notice">
+            {t(
+              'Аккаунт будет обезличен, все сессии завершены, герои и черновики удалены, истории сняты с публикации. Отменить это нельзя.',
+            )}
+          </div>
+          <Field label={t('Введите УДАЛИТЬ для подтверждения')}>
+            <Input
+              aria-label={t('Введите УДАЛИТЬ для подтверждения')}
+              value={confirmation}
+              autoComplete="off"
+              onChange={(e) => setConfirmation(e.target.value)}
+            />
+          </Field>
+          <ErrorBox message={error} />
+          <div className="form-actions">
+            <Button variant="secondary" disabled={busy} onClick={close}>
+              {t('Отмена')}
+            </Button>
+            <Button
+              variant="danger"
+              busy={busy}
+              disabled={confirmation.trim() !== confirmWord}
+              onClick={() => void deleteUser()}
+            >
+              {t('Удалить навсегда')}
             </Button>
           </div>
         </Modal>

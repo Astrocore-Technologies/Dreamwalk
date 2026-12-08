@@ -38,7 +38,7 @@ import {
   readerStoryContent,
 } from '@dreamwalk/contracts';
 import { Db, camel } from './db';
-import { Auth, userView } from './auth';
+import { Auth, anonymizeAccount, userView } from './auth';
 import { adventureSelect, adventureView, Content } from './content';
 import { fail } from './errors';
 import { taxonomyUpdateSchema } from '@dreamwalk/contracts/dist/taxonomy';
@@ -336,6 +336,39 @@ export class AdminController {
       return r.rows[0];
     });
     return userView(row);
+  }
+  @Delete('admin/users/:id')
+  async deleteUser(
+    @Param('id')
+    id: string,
+    @Body()
+    body: unknown,
+    @Req()
+    req: Request,
+  ) {
+    const admin = await this.auth.admin(req);
+    z.object({ confirmation: z.enum(['DELETE', 'УДАЛИТЬ']) })
+      .strict()
+      .parse(body);
+    if (!z.uuid().safeParse(id).success) fail(404, 'NOT_FOUND', 'Пользователь не найден.');
+    if (admin.id === id) fail(400, 'VALIDATION_FAILED', 'Свой аккаунт удаляют в настройках.');
+    await this.db.tx(async (c) => {
+      const target = (
+        await c.query('SELECT id,email FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [
+          id,
+        ])
+      ).rows[0] as { id: string; email: string } | undefined;
+      if (!target) fail(404, 'NOT_FOUND', 'Пользователь не найден.');
+      await anonymizeAccount(c, target!);
+      // The audit names the account by id only; the deleted email is not kept.
+      await c.query('INSERT INTO audit(actor_id,action,target_id,details) VALUES($1,$2,$3,$4)', [
+        admin.id,
+        'user.delete',
+        id,
+        '{}',
+      ]);
+    });
+    return { ok: true };
   }
   @Get('admin/adventures')
   async adventures(@Req() req: Request, @Query('status') status = '') {

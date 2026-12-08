@@ -573,6 +573,54 @@ await test('platform persistence, ownership, moderation and accounting', async (
         await anonymous.request('GET', `/adventures/${adventure.slug}`, undefined, 404);
       },
     );
+    await t.test('administrator deletes another account with explicit confirmation', async () => {
+      const doomed = session();
+      const doomedIdentity = {
+        ...member,
+        email: `admin-delete-${suffix}@example.test`,
+        handle: `doomed_${suffix}`.slice(0, 30),
+      };
+      const doomedUser = (await doomed.request('POST', '/auth/register', doomedIdentity, 201)).user;
+      await player.request(
+        'DELETE',
+        `/admin/users/${doomedUser.id}`,
+        { confirmation: 'DELETE' },
+        403,
+      );
+      await admin.request('DELETE', `/admin/users/${doomedUser.id}`, { confirmation: 'НЕТ' }, 400);
+      await admin.request(
+        'DELETE',
+        `/admin/users/${writerUser.id}`,
+        { confirmation: 'DELETE' },
+        400,
+      );
+      await admin.request('DELETE', `/admin/users/${doomedUser.id}`, { confirmation: 'DELETE' });
+      assert.equal((await doomed.request('GET', '/auth/me')).user, null);
+      await anonymous.request(
+        'POST',
+        '/auth/login',
+        { email: doomedIdentity.email, password },
+        401,
+      );
+      await admin.request(
+        'DELETE',
+        `/admin/users/${doomedUser.id}`,
+        { confirmation: 'DELETE' },
+        404,
+      );
+      const row = (
+        await pool.query('SELECT email,deleted_at FROM users WHERE id=$1', [doomedUser.id])
+      ).rows[0];
+      assert.ok(row.deleted_at);
+      assert.equal(row.email, `${doomedUser.id}@deleted.invalid`);
+      const audit = await pool.query(
+        "SELECT details FROM audit WHERE action='user.delete' AND target_id=$1",
+        [doomedUser.id],
+      );
+      assert.equal(audit.rowCount, 1);
+      assert.ok(!JSON.stringify(audit.rows[0].details).includes(doomedIdentity.email));
+      assert.ok(!(await admin.request('GET', '/admin/users')).some((u) => u.id === doomedUser.id));
+    });
     await t.test(
       'export, password change and confirmed account deletion behave honestly',
       async () => {
