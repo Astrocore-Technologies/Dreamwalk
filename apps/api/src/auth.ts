@@ -138,6 +138,11 @@ export class Auth {
     return rows[0]?.id as string | undefined;
   }
 }
+/** Password sign-in, reset and change exist only while AUTH_PASSWORD_ENABLED allows them. */
+function passwordSignIn() {
+  if (!config.passwordAuth)
+    fail(403, 'PASSWORD_AUTH_DISABLED', 'Вход по паролю отключён. Войдите через Google.');
+}
 @Controller('api/v1')
 export class AccountController {
   constructor(
@@ -166,6 +171,7 @@ export class AccountController {
     @Res({ passthrough: true })
     res: Response,
   ) {
+    passwordSignIn();
     const b = registerSchema.parse(body);
     const hash = await hashPassword(b.password);
     const row = await this.db.tx(async (c) => {
@@ -206,6 +212,7 @@ export class AccountController {
     res: Response,
   ) {
     const local = localPreviewLogin(body, localPreviewAdminEnabled(req, config));
+    if (!local) passwordSignIn();
     const b = local ?? loginSchema.parse(body);
     const rows = local
       ? await this.db.query(
@@ -240,6 +247,7 @@ export class AccountController {
   }
   @Post('auth/reset-password')
   async reset(@Body() body: unknown) {
+    passwordSignIn();
     const b = z
       .object({
         email: z
@@ -303,6 +311,7 @@ export class AccountController {
   }
   @Post('auth/reset-password/confirm')
   async confirmReset(@Body() body: unknown) {
+    passwordSignIn();
     const b = z
       .object({ token: z.unknown(), password: z.string().min(10).max(128) })
       .strict()
@@ -407,6 +416,7 @@ export class AccountController {
     @Req()
     req: Request,
   ) {
+    passwordSignIn();
     const u = await this.auth.require(req),
       b = z
         .object({ currentPassword: z.string().max(128), newPassword: z.string().min(10).max(128) })
@@ -460,12 +470,19 @@ export class AccountController {
   ) {
     const u = await this.auth.require(req),
       b = z
-        .object({ password: z.string().max(128), confirmation: z.enum(['DELETE', 'УДАЛИТЬ']) })
+        .object({
+          password: z.string().max(128).optional(),
+          confirmation: z.enum(['DELETE', 'УДАЛИТЬ']),
+        })
         .strict()
         .parse(body);
-    const row = (await this.db.query('SELECT password_hash FROM users WHERE id=$1', [u.id]))[0];
-    if (!(await verifyPassword(b.password, row.password_hash as string)))
-      fail(403, 'FORBIDDEN', 'Неверный пароль.');
+    // While passwords sign in, deletion re-checks the password. Google-only accounts have none,
+    // so the authenticated session and the typed confirmation are the proof.
+    if (config.passwordAuth) {
+      const row = (await this.db.query('SELECT password_hash FROM users WHERE id=$1', [u.id]))[0];
+      if (!(await verifyPassword(b.password ?? '', row.password_hash as string)))
+        fail(403, 'FORBIDDEN', 'Неверный пароль.');
+    }
     await this.db.tx(async (c) => {
       await c.query(
         "UPDATE users SET email=$2,handle=$3,name='Deleted account',bio='',password_hash='',avatar_asset_id=NULL,settings='{}',deleted_at=now() WHERE id=$1",

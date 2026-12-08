@@ -173,3 +173,62 @@ test('OAuth attempts bind browser, PKCE and nonce and are consumed once before t
     global.fetch = previous.fetch;
   }
 });
+function fakeDb({ existingUser, linkedIdentity = false }) {
+  const queries = [];
+  const client = {
+    async query(sql, params = []) {
+      queries.push(sql);
+      if (sql.includes('pg_advisory_xact_lock')) return { rows: [], rowCount: 1 };
+      if (sql.includes('JOIN auth_identities')) return { rows: [], rowCount: 0 };
+      if (sql.startsWith('SELECT id,deleted_at'))
+        return existingUser ? { rows: [existingUser], rowCount: 1 } : { rows: [], rowCount: 0 };
+      if (sql.startsWith('SELECT 1 FROM auth_identities'))
+        return { rows: linkedIdentity ? [{}] : [], rowCount: linkedIdentity ? 1 : 0 };
+      if (sql.startsWith('SELECT * FROM users WHERE id=$1'))
+        return { rows: [{ ...existingUser, email_verified: true }], rowCount: 1 };
+      if (sql.includes('starter_dreams_eligible FROM users WHERE id=$1 AND deleted_at IS NULL'))
+        return { rows: [{ starter_dreams_eligible: false }], rowCount: 1 };
+      return { rows: [{ id: params[0] }], rowCount: 1 };
+    },
+  };
+  return { queries, db: { tx: (fn) => fn(client) } };
+}
+const gmail = { sub: 'google-sub', email: 'Player@gmail.com', email_verified: true };
+const passwordUser = {
+  id: '00000000-0000-4000-8000-000000000001',
+  deleted_at: null,
+  email_verified: false,
+  starter_sparks_eligible: false,
+  starter_dreams_eligible: false,
+};
+test('Google never links to an existing email account while password sign-in is enabled', async () => {
+  const { provisionGoogleUser } = require('../apps/api/dist/google-auth.js');
+  const { db, queries } = fakeDb({ existingUser: passwordUser });
+  await assert.rejects(
+    provisionGoogleUser(db, gmail, () => true),
+    /ACCOUNT_LINK_REQUIRED/,
+  );
+  assert.ok(!queries.some((q) => q.startsWith('INSERT INTO auth_identities')));
+});
+test('Google-only sign-in links a Google-verified email to its existing account once', async () => {
+  const { provisionGoogleUser } = require('../apps/api/dist/google-auth.js');
+  const { db, queries } = fakeDb({ existingUser: passwordUser });
+  const row = await provisionGoogleUser(db, gmail, () => false);
+  assert.equal(row.id, passwordUser.id);
+  assert.ok(queries.some((q) => q.startsWith('INSERT INTO auth_identities')));
+  assert.ok(queries.some((q) => q.startsWith('UPDATE users SET email_verified=true')));
+  assert.ok(!queries.some((q) => q.startsWith('INSERT INTO users')));
+  for (const [payload, state] of [
+    [{ ...gmail, email: 'player@other.test' }, { existingUser: passwordUser }],
+    [{ ...gmail, email_verified: false }, { existingUser: passwordUser }],
+    [gmail, { existingUser: { ...passwordUser, deleted_at: new Date() } }],
+    [gmail, { existingUser: passwordUser, linkedIdentity: true }],
+  ]) {
+    const refused = fakeDb(state);
+    await assert.rejects(
+      provisionGoogleUser(refused.db, payload, () => false),
+      /ACCOUNT_LINK_REQUIRED/,
+    );
+    assert.ok(!refused.queries.some((q) => q.startsWith('INSERT INTO auth_identities')));
+  }
+});

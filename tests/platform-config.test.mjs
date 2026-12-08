@@ -184,3 +184,43 @@ test('API WEB_ORIGIN must be an exact origin rather than a URL or wildcard', () 
   }
   assert.equal(validates({ WEB_ORIGIN: 'https://dreamwalk-rho.vercel.app' }).status, 0);
 });
+function passwordAuth(overrides) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      "const { config } = await import('./apps/api/src/config.ts'); console.log(config.passwordAuth)",
+    ],
+    { cwd: process.cwd(), env: { ...env, ...overrides }, encoding: 'utf8', timeout: 15_000 },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+test('password sign-in defaults on locally and off in production, with an explicit override', () => {
+  const production = {
+    NODE_ENV: 'production',
+    WEB_ORIGIN: 'https://dreamwalk.example',
+    GOOGLE_CLIENT_ID: 'id',
+    GOOGLE_CLIENT_SECRET: 'secret',
+  };
+  assert.equal(passwordAuth({}), 'true');
+  assert.equal(passwordAuth({ AUTH_PASSWORD_ENABLED: 'false' }), 'false');
+  assert.equal(passwordAuth(production), 'false');
+  assert.equal(passwordAuth({ ...production, AUTH_PASSWORD_ENABLED: 'true' }), 'true');
+  assert.notEqual(
+    validates({ NODE_ENV: 'production', WEB_ORIGIN: 'https://dreamwalk.example' }).status,
+    0,
+    'Google-only production without Google credentials has no way to sign in',
+  );
+  assert.equal(
+    validates({
+      NODE_ENV: 'production',
+      WEB_ORIGIN: 'https://dreamwalk.example',
+      AUTH_PASSWORD_ENABLED: 'true',
+    }).status,
+    0,
+  );
+});
