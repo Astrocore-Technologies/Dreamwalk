@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import { fixturePng } from './support.mjs';
 import sharp from 'sharp';
-import { readOwnerGenerationConfig } from '../../apps/api/src/generation/config.ts';
+import {
+  readOwnerGenerationConfig,
+  ownerPricingIsCurrent,
+} from '../../apps/api/src/generation/config.ts';
 import {
   createOwnerImageRuntime,
   createImageRuntime,
@@ -102,7 +105,6 @@ test('invalid prices, risk, references, unknown fields, scope, and URL credentia
     (p) => (p.image.pricing.source = 'https://user:SECRET_DO_NOT_ECHO@openai.com/pricing'),
     (p) => (p.image.pricing.source = 'https://openai.com/pricing?key=SECRET_DO_NOT_ECHO'),
     (p) => (p.image.pricing.source = 'https://openai.com.evil.invalid/pricing'),
-    (p) => (p.image.pricing.validUntil = new Date(now).toISOString()),
     (p) => (p.text.pricing.reviewedAt = new Date(now + 1).toISOString()),
     (p) => (p.textCapMicros = 1),
     (p) => (p.imageCapMicros = 99999),
@@ -168,7 +170,17 @@ test('owner factory is pure, dynamic profile reaches one fixed-origin transport 
   );
 });
 
-test('pricing expiry, alias mismatch, oversized prompt and references reject before key/transport', async () => {
+test('reviewed prices never expire by date and the persisted fingerprint keeps validUntil', () => {
+  const p = ownerProfile(now);
+  p.image.pricing.validUntil = new Date(now - 86400000).toISOString();
+  const c = config(p);
+  assert.equal(c.image.pricing.validUntil, p.image.pricing.validUntil);
+  for (const pricing of [c.text.pricing, c.image.pricing])
+    assert.equal(ownerPricingIsCurrent(pricing, now + 10 * 365 * 86400000), true);
+  assert.equal(ownerPricingIsCurrent({ ...c.text.pricing, reviewedAt: 'not-a-date' }, now), false);
+});
+
+test('alias mismatch, oversized prompt and references reject before key/transport', async () => {
   let clock = now,
     reads = 0,
     calls = 0;
@@ -199,11 +211,6 @@ test('pricing expiry, alias mismatch, oversized prompt and references reject bef
     /IMAGE_REFERENCE_ESTIMATE_UNAVAILABLE/,
   );
   await assert.rejects(runtime.provider.generate(request({ prompt: 'x'.repeat(3501) }), 'id', []));
-  clock = Date.parse(config().image.pricing.validUntil);
-  await assert.rejects(
-    runtime.provider.generate(request(), 'id', []),
-    /OWNER_GENERATION_CURRENT_PRICING_REQUIRED/,
-  );
   assert.equal(reads, 0);
   assert.equal(calls, 0);
 });

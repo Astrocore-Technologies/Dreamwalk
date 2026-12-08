@@ -62,6 +62,7 @@ import {
   type ReadyDecision,
 } from './types';
 import { ensembleReplyFor } from '../game/ensemble-replies';
+import { pricingInForce } from '../generation/config';
 
 const defaults: AiPolicy = {
   creditPrice: 0,
@@ -401,10 +402,7 @@ export class NpcAiEngine {
       } = context;
       const snapshot = this.provider.prepareTextRequest(purpose ?? 'plan', text)?.snapshot;
       if (!snapshot?.pricing || snapshot.costBasis !== 'operator_estimate') return null;
-      const reviewed = Date.parse(snapshot.pricing.reviewedAt),
-        until = Date.parse(snapshot.pricing.validUntil),
-        now = Date.now();
-      if (!(reviewed <= now && now < until && reviewed < until)) return null;
+      if (!pricingInForce(snapshot.pricing)) return null;
       const amount = snapshot.estimatedTotalMicros;
       return Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
     } catch {

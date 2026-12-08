@@ -36,6 +36,7 @@ import { digest } from '../ai/context';
 import type { AiPurpose } from '../ai/types';
 import { ApiException, fail } from '../errors';
 import { sourceAccessSql } from './source-access';
+import { pricingInForce } from '../generation/config';
 
 type Entry = {
   requestId: string;
@@ -1202,14 +1203,7 @@ export class WorldGenerationBatch {
     }
     // A new body requires still-reviewed pricing. Once bound, its exact quote may
     // survive ordinary expiry through the durable proof, without another quote.
-    if (
-      !snapshot?.pricing ||
-      !(
-        Date.parse(snapshot.pricing.reviewedAt) <= Date.now() &&
-        Date.now() < Date.parse(snapshot.pricing.validUntil)
-      )
-    )
-      return skip();
+    if (!snapshot?.pricing || !pricingInForce(snapshot.pricing)) return skip();
     try {
       assertAutonomousSpeechSnapshot(allowed[0].envelope, snapshot!);
     } catch {

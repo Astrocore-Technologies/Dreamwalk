@@ -3,6 +3,7 @@ import type { PoolClient, QueryResultRow } from 'pg';
 import { digest } from '../ai/context';
 import type { TextReserveSnapshot } from './estimates';
 import { textInputReserveRate } from './text-pricing';
+import { pricingInForce } from './config';
 
 export const AUTONOMOUS_SPEECH_POLICY = 'bounded-npc-speech-v1' as const;
 export function speechPricingIdentity(snapshot: TextReserveSnapshot) {
@@ -75,10 +76,7 @@ export function autonomousSpeechEnvelope(
     snapshot.costBasis !== 'operator_estimate' ||
     !snapshot.assumptions ||
     !snapshot.pricing ||
-    !(
-      Date.parse(snapshot.pricing.reviewedAt) <= now &&
-      now < Date.parse(snapshot.pricing.validUntil)
-    )
+    !pricingInForce(snapshot.pricing)
   )
     throw Error('SPARK_PRICE_UNVERIFIED');
   const maxInputTokens = Math.min(
