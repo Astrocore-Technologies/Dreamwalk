@@ -292,7 +292,8 @@ test('expired pricing and unsupported adapters show unavailable; only free built
   const expired = provider({
     pricing: {
       source: 'fixture',
-      reviewedAt: '2000-01-01T00:00:00.000Z',
+      // Prices no longer expire by date; an unreviewed (future) review still forecasts nothing.
+      reviewedAt: '2999-01-01T00:00:00.000Z',
       validUntil: '2001-01-01T00:00:00.000Z',
     },
   });

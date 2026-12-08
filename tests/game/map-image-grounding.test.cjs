@@ -130,7 +130,7 @@ test('quote counts images separately from base64 transport; one request snapshot
   assert.notEqual(a.snapshot.bodySha256, b.snapshot.bodySha256);
   assert.equal(b.snapshot.contextWindow.counterId, 'reviewed-image-allowance-v1');
 });
-test('missing, expired, wrong model or uncovered pricing stops before dispatch, legacy text still works', () => {
+test('missing, unreviewed, wrong model or uncovered pricing stops before dispatch, legacy text still works', () => {
   const { source, profile } = fixture();
   for (const storyVision of [
     undefined,
@@ -138,7 +138,8 @@ test('missing, expired, wrong model or uncovered pricing stops before dispatch, 
     { ...profile.storyVision, maxPricedInputTokens: 1 },
     {
       ...profile.storyVision,
-      pricing: { ...profile.storyVision.pricing, validUntil: '2020-01-01T00:00:00Z' },
+      // Prices no longer expire by date; a review dated in the future is still unreviewed.
+      pricing: { ...profile.storyVision.pricing, reviewedAt: '2999-01-01T00:00:00Z' },
     },
   ]) {
     const provider = new BoundedAuthoringTextProvider(

@@ -346,7 +346,7 @@ test(
               ...config.text,
               pricing: {
                 ...config.text.pricing,
-                validUntil: new Date(Date.now() - 1000).toISOString(),
+                reviewedAt: new Date(Date.now() + 86400000).toISOString(),
               },
             },
           };

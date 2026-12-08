@@ -176,11 +176,11 @@ test('same quoted multimodal body dispatches once with visible position legend a
   );
   assert.equal(calls, 1, 'changed position never silently requotes or retries');
 });
-test('no reviewed policy, wrong model, expired policy, bad image hash and out-of-tier input fail closed', async () => {
+test('no reviewed policy, wrong model, unreviewed pricing, bad image hash and out-of-tier input fail closed', async () => {
   for (const change of [
     undefined,
     { model: 'different' },
-    { pricing: { reviewedAt: '2020-01-01', validUntil: '2021-01-01' } },
+    { pricing: { reviewedAt: '2999-01-01', validUntil: '2021-01-01' } },
   ]) {
     const { config, context } = fixture();
     config.runtimeVision =

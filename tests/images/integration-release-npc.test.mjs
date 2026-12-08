@@ -220,8 +220,9 @@ await test(
             if (change === 'activation')
               await database.tx((c) => activateReleaseDeployment(c, config));
             else
-              counting.releaseConfig.text.pricing.validUntil = new Date(
-                Date.now() - 1000,
+              // Dates no longer expire prices; withdrawing the review (a future reviewedAt) does.
+              counting.releaseConfig.text.pricing.reviewedAt = new Date(
+                Date.now() + 86400000,
               ).toISOString();
             finish(100);
             const result = await work;

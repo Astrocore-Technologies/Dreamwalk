@@ -364,7 +364,8 @@ test('changed pricing evidence and unreviewed costs cannot manufacture an allowa
   const bad = structuredClone(f.snapshot);
   delete bad.pricing;
   assert.throws(() => autonomousSpeechEnvelope(bad, f.envelope), /SPARK_PRICE_UNVERIFIED/);
-  bad.pricing = { ...f.snapshot.pricing, validUntil: '2020-01-01' };
+  // Prices no longer expire by date; a review dated in the future is still unverified.
+  bad.pricing = { ...f.snapshot.pricing, reviewedAt: '2999-01-01T00:00:00Z' };
   assert.throws(() => autonomousSpeechEnvelope(bad, f.envelope), /SPARK_PRICE_UNVERIFIED/);
 });
 test('bound proof never promotes a different exact native quote or incomplete binding', () => {
