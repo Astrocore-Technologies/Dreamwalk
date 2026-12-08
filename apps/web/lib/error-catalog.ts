@@ -60,6 +60,11 @@ const PAID_UNSETTLED = message(
 /** Codes with their own wording, most useful first. */
 const specific: Record<string, Text> = {
   STALE_STATE: STALE,
+  PASSWORD_AUTH_DISABLED: message(
+    'Вход по паролю отключён. Войдите через Google.',
+    'Password sign-in is turned off. Sign in with Google.',
+    'Вхід за паролем вимкнено. Увійдіть через Google.',
+  ),
   OUT_OF_RANGE: message(
     'Слишком далеко. Сначала подойдите ближе.',
     'Too far away. Move closer first.',

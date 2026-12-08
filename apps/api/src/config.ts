@@ -20,6 +20,8 @@ export function readConfig(env = process.env) {
       DEV_AUTH_ENABLED: flag,
       DEMO_FAUCET_ENABLED: flag,
       AUTH_EMAIL_VERIFICATION_REQUIRED: flag,
+      // Email + password sign-in. Unset: on outside production, off in production (Google only).
+      AUTH_PASSWORD_ENABLED: z.enum(['true', 'false']).optional(),
       GOOGLE_CLIENT_ID: z.string().min(1).optional(),
       GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
       BREVO_API_KEY: z.string().min(1).optional(),
@@ -70,10 +72,15 @@ export function readConfig(env = process.env) {
     throw new Error('Mandatory email verification requires email delivery configuration.');
   if (Boolean(c.GOOGLE_CLIENT_ID) !== Boolean(c.GOOGLE_CLIENT_SECRET))
     throw new Error('Google login requires client ID and secret.');
+  const passwordAuth = c.AUTH_PASSWORD_ENABLED
+    ? c.AUTH_PASSWORD_ENABLED === 'true'
+    : c.NODE_ENV !== 'production';
+  if (c.NODE_ENV === 'production' && !passwordAuth && !c.GOOGLE_CLIENT_ID)
+    throw new Error('Google-only sign-in requires Google client ID and secret.');
   if (Boolean(c.BREVO_API_KEY) !== Boolean(c.BREVO_FROM))
     throw new Error('Brevo delivery requires API key and sender.');
   if (c.BREVO_API_KEY && c.SMTP_HOST)
     throw new Error('Choose one email transport: Brevo HTTPS or SMTP.');
-  return c;
+  return { ...c, passwordAuth };
 }
 export const config = readConfig();

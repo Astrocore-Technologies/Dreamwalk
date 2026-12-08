@@ -33,6 +33,7 @@ import {
   pinnedStoryMapCounter,
   storyMapExactCounter,
 } from './story-map-count';
+import { pricingInForce } from '../generation/config';
 export interface AuthoringTextProfile {
   model: string;
   contextTokens: number;
@@ -256,13 +257,7 @@ export class BoundedAuthoringTextProvider implements AuthoringTextProvider {
   }
   async generate(request: AuthoringTextRequest): Promise<AuthoringTextResult> {
     if (!this.apiKey) throw new ProviderFailure('LIVE_TEST_AUTHORIZED_KEY_REQUIRED', false);
-    if (
-      this.profile.pricing &&
-      !(
-        Date.parse(this.profile.pricing.reviewedAt) <= Date.now() &&
-        Date.parse(this.profile.pricing.validUntil) > Date.now()
-      )
-    )
+    if (this.profile.pricing && !pricingInForce(this.profile.pricing))
       throw new ProviderFailure('GENERATION_PRICING_EXPIRED', false);
     let body: string;
     try {

@@ -388,7 +388,7 @@ export function createOwnerImageRuntime(
       : {}),
     externalEnabled: true,
     approved: true,
-    externalExpiresAt: p.pricing.validUntil,
+    // Owner-reviewed prices do not expire by date (see ownerPricingIsCurrent).
     verifiedUpperMicros: null,
     costBasis: 'approved_estimate',
     estimatedTotalMicros: p.estimatedTotalMicros,

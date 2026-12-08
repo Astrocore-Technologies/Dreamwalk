@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { TextTokenCounter } from './text-context';
+import { pricingInForce } from '../generation/config';
 export const storyMapImageSchema = z
   .object({
     locationId: z.string().min(1).max(80),
@@ -58,10 +59,7 @@ export function storyVisionInput(context: unknown, policy?: StoryVisionPolicy | 
     policy.billing !== 'text_input_rate' ||
     (!usesStoryExactCount(policy) &&
       (!Number.isSafeInteger(policy.inputTokensPerImage) || policy.inputTokensPerImage! < 1)) ||
-    !(
-      Date.parse(policy.pricing.reviewedAt) <= Date.now() &&
-      Date.parse(policy.pricing.validUntil) > Date.now()
-    )
+    !pricingInForce(policy.pricing)
   )
     throw new Error('MAP_VISION_POLICY_REQUIRED');
   const source = {

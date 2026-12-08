@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { StoryVisionPolicy } from './story-vision';
 import type { TextTokenCounter } from './text-context';
+import { pricingInForce } from '../generation/config';
 const point = z
   .object({ x: z.number().int().min(0).max(63), y: z.number().int().min(0).max(63) })
   .strict();
@@ -131,10 +132,7 @@ export function runtimeVisionInput(
     policy.billing !== 'text_input_rate' ||
     (!usesRuntimeExactCount(policy) &&
       (!Number.isSafeInteger(policy.inputTokensPerImage) || policy.inputTokensPerImage! < 1)) ||
-    !(
-      Date.parse(policy.pricing.reviewedAt) <= Date.now() &&
-      Date.parse(policy.pricing.validUntil) > Date.now()
-    )
+    !pricingInForce(policy.pricing)
   )
     throw new Error('RUNTIME_MAP_VISION_POLICY_REQUIRED');
   const { dataUrl, view, ...identity } = image;

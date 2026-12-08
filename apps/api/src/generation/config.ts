@@ -288,10 +288,18 @@ function invalid(code: string): never {
   // Never expose Zod issues, operator input, model strings or credentials in errors.
   throw new OwnerGenerationConfigurationError(code);
 }
+/**
+ * Reviewed prices stay in force until the operator changes them. `validUntil` is still accepted
+ * and kept in the config (its fingerprint is persisted) but no longer stops generation by date.
+ */
 export function ownerPricingIsCurrent(pricing: OwnerPricingEvidence, now = Date.now()) {
-  const reviewed = Date.parse(pricing.reviewedAt),
-    until = Date.parse(pricing.validUntil);
-  return Number.isFinite(now) && reviewed <= now && until > now && until > reviewed;
+  const reviewed = Date.parse(pricing.reviewedAt);
+  return Number.isFinite(now) && Number.isFinite(reviewed) && reviewed <= now;
+}
+/** Same rule for pricing copied into snapshots and provider profiles. */
+export function pricingInForce(pricing: { reviewedAt: string }, now = Date.now()) {
+  const reviewed = Date.parse(pricing.reviewedAt);
+  return Number.isFinite(reviewed) && reviewed <= now;
 }
 
 /** Explicit invalid owner configuration is an error, never an implicit mock/manual fallback. */
